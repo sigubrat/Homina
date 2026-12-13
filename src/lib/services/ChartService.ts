@@ -3,6 +3,7 @@ import { ChartJSNodeCanvas } from "chartjs-node-canvas";
 import { shortenNumber } from "@/lib/utils/utils";
 import { numericMedian } from "../utils/mathUtils";
 import { standardDeviation } from "../utils/mathUtils";
+import { getQuartileIndex, type SpreadStats } from "../utils/mathUtils";
 import type { TeamDistribution } from "@/models/types/TeamDistribution";
 import type { Highscore } from "@/models/types/Highscore";
 import ChartDataLabels from "chartjs-plugin-datalabels";
@@ -1735,6 +1736,224 @@ export class ChartService {
                         bottom: 10,
                         top: 10,
                     },
+                },
+                responsive: true,
+                maintainAspectRatio: false,
+            },
+        });
+
+        return chart;
+    }
+
+    /**
+     * Creates a horizontal bar chart of relative performance where bars are
+     * shaded by quarter of the guild instead of by fixed performance tiers.
+     * Draws the guild average (dashed), the guild median (solid) and a shaded
+     * box over the middle half of the guild (P25–P75).
+     *
+     * @param data Record of player names to their relative performance percentage (100 = average).
+     * @param stats Quartiles of the same data, from `getSpreadStats`.
+     * @param title The chart title.
+     * @returns A Buffer containing the rendered chart PNG.
+     */
+    async createRelativePerformanceSpreadChart(
+        data: Record<string, number>,
+        stats: SpreadStats,
+        title: string,
+    ) {
+        const sorted = Object.entries(data).sort(([, a], [, b]) => b - a);
+        const usernames = sorted.map(([name]) => name);
+        const values = sorted.map(([, value]) => value - 100);
+        const total = values.length;
+
+        const maxVal = Math.max(...values);
+        const minVal = Math.min(...values);
+        const padding = 15;
+        const axisMax = Math.ceil((maxVal + padding) / 10) * 10;
+        const axisMin = Math.floor((minVal - padding) / 10) * 10;
+
+        const quarterNames = [
+            "Top quarter",
+            "Upper middle",
+            "Lower middle",
+            "Bottom quarter",
+        ];
+        const quarterColors = [
+            CHART_COLORS.purple,
+            "rgb(173, 133, 255)",
+            "rgb(196, 168, 255)",
+            "rgb(221, 208, 255)",
+        ];
+
+        const valueLabels = {
+            display: (context: Context) =>
+                context.dataset.data[context.dataIndex] !== null,
+            color: "white",
+            anchor: (context: Context) => {
+                const raw = context.dataset.data[context.dataIndex];
+                return typeof raw === "number" && raw < 0 ? "start" : "end";
+            },
+            align: (context: Context) => {
+                const raw = context.dataset.data[context.dataIndex];
+                return typeof raw === "number" && raw < 0 ? "left" : "right";
+            },
+            font: { size: 12, weight: "bold" as const },
+            formatter: (value: number) =>
+                (value >= 0 ? "+" : "") + value.toFixed(1) + "%",
+        };
+
+        // One bar dataset per quarter (null for players outside it) so the
+        // legend names each quarter. `grouped: false` keeps bars centred.
+        const quarterDatasets = quarterNames.map((label, quarter) => ({
+            type: "bar" as const,
+            label,
+            data: values.map((value, rank) =>
+                getQuartileIndex(rank, total) === quarter ? value : null,
+            ),
+            backgroundColor: quarterColors[quarter],
+            grouped: false,
+            datalabels: valueLabels,
+        }));
+
+        const formatPct = (value: number) =>
+            (value >= 0 ? "+" : "") + value.toFixed(1) + "%";
+        const middleHalfColor = "rgba(153, 102, 255, 0.12)";
+        const medianColor = "rgba(255, 255, 255, 0.7)";
+        const quarterSeparators: Record<string, any> = {};
+        for (let rank = 1; rank < total; rank++) {
+            if (
+                getQuartileIndex(rank, total) !==
+                getQuartileIndex(rank - 1, total)
+            ) {
+                quarterSeparators[`quarter-${rank}`] = {
+                    type: "line",
+                    yMin: rank - 0.5,
+                    yMax: rank - 0.5,
+                    borderColor: "rgba(255, 255, 255, 0.25)",
+                    borderWidth: 1,
+                    borderDash: [4, 4],
+                };
+            }
+        }
+
+        const chart = await canvas.renderToBuffer({
+            type: "bar",
+            data: {
+                labels: usernames,
+                datasets: [
+                    ...quarterDatasets,
+                    {
+                        type: "bar",
+                        label: "Middle 50% of members",
+                        data: [],
+                        backgroundColor: middleHalfColor,
+                        datalabels: { display: false },
+                    },
+                    {
+                        type: "line",
+                        label: "Guild average",
+                        // Legend entry only; the line itself is an annotation
+                        // so it spans the full chart height.
+                        data: [],
+                        borderColor: CHART_COLORS.yellow,
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        fill: false,
+                        datalabels: { display: false },
+                    },
+                    {
+                        type: "line",
+                        label: "Guild median",
+                        data: [],
+                        borderColor: medianColor,
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        datalabels: { display: false },
+                    },
+                ],
+            },
+            options: {
+                indexAxis: "y",
+                plugins: {
+                    datalabels: { display: false },
+                    title: {
+                        display: true,
+                        text: title,
+                        font: { size: 18 },
+                        color: "white",
+                    },
+                    legend: {
+                        display: true,
+                        labels: { color: "white", font: { size: 12 } },
+                    },
+                    annotation: {
+                        annotations: {
+                            middleHalf: {
+                                type: "box",
+                                xMin: stats.p25 - 100,
+                                xMax: stats.p75 - 100,
+                                backgroundColor: middleHalfColor,
+                                borderColor: "rgba(153, 102, 255, 0.45)",
+                                borderWidth: 1,
+                                borderDash: [3, 3],
+                                drawTime: "beforeDatasetsDraw",
+                            },
+                            average: {
+                                type: "line",
+                                xMin: 0,
+                                xMax: 0,
+                                borderColor: CHART_COLORS.yellow,
+                                borderWidth: 2,
+                                borderDash: [5, 5],
+                            },
+                            median: {
+                                type: "line",
+                                xMin: stats.median - 100,
+                                xMax: stats.median - 100,
+                                borderColor: medianColor,
+                                borderWidth: 2,
+                            },
+                            ...quarterSeparators,
+                        },
+                    },
+                } as any,
+                scales: {
+                    x: {
+                        min: axisMin,
+                        max: axisMax,
+                        ticks: {
+                            color: "white",
+                            font: { size: 12 },
+                            callback: function (value: string | number) {
+                                const num =
+                                    typeof value === "string"
+                                        ? parseFloat(value)
+                                        : value;
+                                // Only label round steps, not the padded edges.
+                                if (num % 50 !== 0) return "";
+                                return (num >= 0 ? "+" : "") + num + "%";
+                            },
+                        },
+                        grid: { color: "rgba(255, 255, 255, 0.1)" },
+                        border: { display: false },
+                        title: {
+                            display: true,
+                            text: `Shaded band = the middle 50% of members, from ${formatPct(stats.p25 - 100)} to ${formatPct(stats.p75 - 100)}. A quarter of the guild is above it and a quarter below.`,
+                            color: "rgba(255, 255, 255, 0.8)",
+                            font: { size: 13 },
+                            padding: { top: 10 },
+                        },
+                    },
+                    y: {
+                        ticks: { color: "white", font: { size: 14 } },
+                        grid: { display: false },
+                        border: { display: false },
+                    },
+                },
+                layout: {
+                    padding: { left: 20, right: 60, bottom: 10, top: 10 },
                 },
                 responsive: true,
                 maintainAspectRatio: false,
