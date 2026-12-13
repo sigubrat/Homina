@@ -1,6 +1,7 @@
 import { ChartService } from "@/lib/services/ChartService";
 import { GuildRaidResultFixture } from "../testFixtures";
 import { describe, expect, test } from "bun:test";
+import { getSpreadStats } from "@/lib/utils/mathUtils";
 
 const chartService = new ChartService();
 const testData = GuildRaidResultFixture;
@@ -46,5 +47,27 @@ describe("ChartServiceSuite - createCommandUsageChart", () => {
 
         expect(result).not.toBeNull();
         expect(result!.byteLength).toBeGreaterThan(0);
+    });
+});
+
+describe("ChartServiceSuite - createRelativePerformanceSpreadChart", () => {
+    test("Should render a chart for a guild", async () => {
+        const data = { A: 260, B: 180, C: 120, D: 95, E: 70, F: 40, G: 15 };
+        const result = await chartService.createRelativePerformanceSpreadChart(
+            data,
+            getSpreadStats(Object.values(data)),
+            "Test",
+        );
+        expect(result.byteLength).toBeGreaterThan(0);
+    });
+
+    test("Should render a chart for a single player", async () => {
+        const data = { A: 100 };
+        const result = await chartService.createRelativePerformanceSpreadChart(
+            data,
+            getSpreadStats(Object.values(data)),
+            "Test",
+        );
+        expect(result.byteLength).toBeGreaterThan(0);
     });
 });
