@@ -2,11 +2,15 @@ import {
     estimateBombDamage,
     estimateBombKillProbability,
     formatDelta,
+    getQuartileIndex,
+    getSpreadStats,
+    getTopClimbers,
     getTopNDamageDealers,
     isValidUUIDv4,
     linearRegression,
     numericAverage,
     numericMedian,
+    quantile,
     sortGuildRaidResultDesc,
     sortGuildRaidResults,
     sortTokensUsed,
@@ -473,5 +477,46 @@ describe("mathUtilsSuite - estimateBombKillProbability", () => {
         const fewer = estimateBombKillProbability(450, 5, 1);
         const more = estimateBombKillProbability(450, 8, 1);
         expect(more).toBeGreaterThan(fewer);
+    });
+});
+
+describe("mathUtilsSuite - spread", () => {
+    test("quantile interpolates between ranks regardless of order", () => {
+        expect(quantile([40, 10, 30, 20], 0.5)).toBe(25);
+        expect(quantile([10, 20, 30, 40, 50], 0.25)).toBe(20);
+        expect(quantile([10, 20, 30, 40], 0.75)).toBe(32.5);
+        expect(quantile([], 0.5)).toBe(0);
+    });
+
+    test("getSpreadStats returns quartiles and P75 ÷ P25", () => {
+        const stats = getSpreadStats([50, 100, 150, 200, 250]);
+        expect(stats.p25).toBe(100);
+        expect(stats.median).toBe(150);
+        expect(stats.p75).toBe(200);
+        expect(stats.ratio).toBe(2);
+    });
+
+    test("getSpreadStats has no ratio with fewer than 4 players or a zero P25", () => {
+        expect(getSpreadStats([50, 100, 150]).ratio).toBeNull();
+        expect(getSpreadStats([0, 0, 0, 0, 100]).ratio).toBeNull();
+    });
+
+    test("getQuartileIndex splits ranks into four groups", () => {
+        const groups = Array.from({ length: 8 }, (_, i) =>
+            getQuartileIndex(i, 8),
+        );
+        expect(groups).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+        expect(getQuartileIndex(0, 1)).toBe(0);
+        expect(getQuartileIndex(2, 3)).toBe(2);
+    });
+
+    test("getTopClimbers keeps only positive changes for players in both periods", () => {
+        const current = { a: 120, b: 80, c: 60, d: 200 };
+        const previous = { a: 100, b: 50, c: 70 };
+        expect(getTopClimbers(current, previous, 3)).toEqual([
+            { name: "b", change: 30 },
+            { name: "a", change: 20 },
+        ]);
+        expect(getTopClimbers(current, previous, 1)).toHaveLength(1);
     });
 });

@@ -306,3 +306,80 @@ export function getPlayerAwakeWeights(
 
     return weights;
 }
+
+export interface SpreadStats {
+    p25: number;
+    median: number;
+    p75: number;
+    /** P75 ÷ P25, or null when there are too few players or P25 is 0. */
+    ratio: number | null;
+}
+
+/**
+ * Returns the value at quantile `p` (0–1) using linear interpolation
+ * between the closest ranks.
+ *
+ * @param values - The values to read from, in any order.
+ * @param p - The quantile, from 0 to 1.
+ * @returns The interpolated value, or 0 for an empty array.
+ */
+export function quantile(values: number[], p: number): number {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const index = (sorted.length - 1) * p;
+    const lower = Math.floor(index);
+    const upper = Math.ceil(index);
+    return (
+        sorted[lower]! + (sorted[upper]! - sorted[lower]!) * (index - lower)
+    );
+}
+
+/**
+ * Computes the quartiles of a guild's relative performance values and the
+ * quartile spread ratio (P75 ÷ P25). Values are percentages of the guild
+ * average, where 100 means exactly average.
+ *
+ * @param values - Relative performance per player (100 = guild average).
+ * @returns The 25th, 50th and 75th percentiles and their ratio.
+ */
+export function getSpreadStats(values: number[]): SpreadStats {
+    const p25 = quantile(values, 0.25);
+    const median = quantile(values, 0.5);
+    const p75 = quantile(values, 0.75);
+    const ratio = values.length >= 4 && p25 > 0 ? p75 / p25 : null;
+    return { p25, median, p75, ratio };
+}
+
+/**
+ * Returns which quarter of the guild a player falls in, based on their rank.
+ *
+ * @param rank - Zero-based position in the list sorted from best to worst.
+ * @param total - The number of players in the list.
+ * @returns 0 for the top quarter through 3 for the bottom quarter.
+ */
+export function getQuartileIndex(rank: number, total: number): number {
+    if (total <= 0) return 0;
+    return Math.min(3, Math.floor((rank * 4) / total));
+}
+
+/**
+ * Finds the players whose relative performance rose the most between two
+ * periods. Only players present in both periods with a positive change count.
+ *
+ * @param current - Relative performance per player for the current period.
+ * @param previous - Relative performance per player for the previous period.
+ * @param n - The most players to return.
+ * @returns Players and their change in percentage points, largest first.
+ */
+export function getTopClimbers(
+    current: Record<string, number>,
+    previous: Record<string, number>,
+    n: number,
+): { name: string; change: number }[] {
+    return Object.entries(current)
+        .filter(([name]) => previous[name] !== undefined)
+        .map(([name, value]) => ({ name, change: value - previous[name]! }))
+        .filter(({ change }) => change > 0)
+        .sort((a, b) => b.change - a.change)
+        .slice(0, n);
+}
