@@ -21,6 +21,10 @@ import {
     renderRelativePerformanceMessage,
     type RelativePerformanceOptions,
 } from "@/commands/guild-raid/relativePerformance";
+import {
+    renderRelativePerformanceSpreadMessage,
+    type RelativePerformanceSpreadOptions,
+} from "@/commands/guild-raid/relativePerformanceSpread";
 import { renderAchievementsMessage } from "@/commands/guild-raid/achievements";
 import {
     renderSeasonTokensMessage,
@@ -605,6 +609,93 @@ export const SCHEDULABLE: SchedulableEntry[] = [
         formatOptions: (optionsJson) => {
             if (!optionsJson) return "";
             let opts: RelativePerformanceOptions;
+            try {
+                opts = JSON.parse(optionsJson);
+            } catch {
+                return "";
+            }
+            const parts: string[] = [];
+            if (opts.rarity) parts.push(`rarity: ${opts.rarity}`);
+            return parts.length > 0 ? `[${parts.join(", ")}]` : "";
+        },
+    },
+    {
+        name: "relative-performance-spread",
+        description: "Relative performance by guild quarter, with guild spread",
+        buildAddSubcommand: (sc) =>
+            addEndOfSeasonOption(
+                addStartTimeOption(
+                    sc
+                        .setName("relative-performance-spread")
+                        .setDescription(
+                            "Schedule periodic relative-performance-spread posts",
+                        )
+                        .addChannelOption((opt) =>
+                            opt
+                                .setName("channel")
+                                .setDescription("The channel to post in")
+                                .setRequired(true),
+                        )
+                        .addIntegerOption((opt) =>
+                            opt
+                                .setName("every-hours")
+                                .setDescription(
+                                    "How often to post (in hours). Ignored if end-of-season is set.",
+                                )
+                                .setRequired(false)
+                                .setMinValue(1)
+                                .setMaxValue(168),
+                        )
+                        .addStringOption((opt) =>
+                            opt
+                                .setName("rarity")
+                                .setDescription("Boss rarity filter")
+                                .setRequired(false)
+                                .addChoices(
+                                    {
+                                        name: "Legendary+",
+                                        value: Rarity.LEGENDARY_PLUS,
+                                    },
+                                    { name: "Mythic", value: Rarity.MYTHIC },
+                                    {
+                                        name: "Legendary",
+                                        value: Rarity.LEGENDARY,
+                                    },
+                                    { name: "Epic", value: Rarity.EPIC },
+                                    { name: "Rare", value: Rarity.RARE },
+                                    {
+                                        name: "Uncommon",
+                                        value: Rarity.UNCOMMON,
+                                    },
+                                    { name: "Common", value: Rarity.COMMON },
+                                ),
+                        ),
+                ),
+            ),
+        parseAddOptions: (interaction) => {
+            const { intervalHours, startAt } =
+                parseIntervalOptions(interaction);
+            const opts: RelativePerformanceSpreadOptions = {};
+            const rarity = interaction.options.getString("rarity");
+            if (rarity) opts.rarity = rarity;
+
+            return {
+                channelId: interaction.options.getChannel("channel", true).id,
+                intervalHours,
+                optionsJson:
+                    Object.keys(opts).length > 0 ? JSON.stringify(opts) : null,
+                startAt,
+            };
+        },
+        renderer: async (ctx) => {
+            const opts: RelativePerformanceSpreadOptions = ctx.optionsJson
+                ? JSON.parse(ctx.optionsJson)
+                : {};
+            return renderRelativePerformanceSpreadMessage(ctx.ownerUserId, opts);
+        },
+        formatOptions: (optionsJson) => {
+            if (!optionsJson) return "";
+            let opts: RelativePerformanceSpreadOptions;
             try {
                 opts = JSON.parse(optionsJson);
             } catch {
