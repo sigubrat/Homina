@@ -35,6 +35,7 @@ Add the bot to a Discord server, then run `/register` with an API token created 
 ### Damage & performance
 - `/member-stats-per-season`: Detailed per-member stats for a season — total damage, average/max damage-per-token, guild median.
 - `/relative-performance`: How each member performs relative to the guild average across all bosses at a rarity.
+- `/relative-performance-spread`: Relative performance shaded by quarter of the guild, plus the guild spread (top quarter ÷ bottom quarter) and its change since last season, and the biggest climbers.
 - `/season-highscore`: Each player's highscore per boss for a season.
 - `/best-comps`: The highest-scoring raid team compositions for a season.
 - `/prime-specialists`: Who deals the most damage to each prime, using seasons with matching primes.

@@ -20,6 +20,7 @@ window.HOMINA_COMMANDS = [
         commands: [
             { name: "member-stats-per-season", desc: "Display detailed statistics for each member in a specific season.", opts: ["season", "rarity", "export"], img: "assets/graph-damage-history.png", imgAlt: "Per-member damage breakdown chart" },
             { name: "relative-performance", desc: "See how each member performs relative to the guild average across all bosses at a rarity.", opts: ["rarity", "season", "seasons"], img: "assets/graph-relative-performance.png", imgAlt: "Relative performance diverging chart" },
+            { name: "relative-performance-spread", desc: "Relative performance by quarter of the guild, with the guild's spread and change since last season.", opts: ["rarity", "season", "seasons"] },
             { name: "season-highscore", desc: "Get each player's highscore per boss for a season.", opts: ["*rarity", "season"] },
             { name: "best-comps", desc: "See the highest scoring raid team compositions for a season.", opts: ["*rarity", "season"] },
             { name: "prime-specialists", desc: "See who deals the most damage to each prime, using data from seasons with matching primes.", opts: ["*rarity", "season"] }
