@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.26.0]
+
+Some of you told me that `/relative-performance` can feel a bit harsh, especially in guilds with a big gap between the newest and the strongest players, where half the chart ends up red. So here's a second take on it. The original stays as is, so use whichever one suits your guild, and I'll keep an eye on which one gets used.
+
+### Added
+
+- `/relative-performance-spread` is a new version of `/relative-performance`. Same numbers and same options, but presented differently:
+  - Bars are coloured by quarter of the guild instead of red/orange/purple tiers, and the chart shows both the guild average and the guild median
+  - A shaded band shows where the middle 50% of your members sit
+  - A new **Guild spread** number shows how many times harder your top quarter hits than your bottom quarter, plus whether that gap closed or widened since last season. Watch it go down as your guild levels up!
+  - "Potential for improvement" is replaced by **Biggest climbers**: the members who improved the most since last season
+- `/schedule relative-performance-spread` is available too, so you can have it posted automatically
+
 ## [1.25.2]
 
 ### Fixed
