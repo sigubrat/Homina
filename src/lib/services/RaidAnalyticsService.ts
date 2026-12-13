@@ -1,8 +1,9 @@
 import { HominaTacticusClient } from "@/client";
-import { DatabaseController, dbController } from "@/lib";
+import { DatabaseController, dbController, logger } from "@/lib";
 import { resolveGuildMembers } from "@/lib/utils/guildMemberUtils";
 import { createUnknownUserTracker } from "@/lib/utils/userUtils";
 import { getPrimeDisplayName, mapTierToRarity } from "@/lib/utils/utils";
+import { getSpreadStats, type SpreadStats } from "@/lib/utils/mathUtils";
 import { expandRarity } from "@/lib/utils/rarityUtils";
 import { DamageType, EncounterType, Rarity } from "@/models/enums";
 import { BotError } from "@/models/errors/BotError";
@@ -546,6 +547,65 @@ export class RaidAnalyticsService {
                 },
             );
         }
+    }
+
+    /**
+     * Gets relative performance for a season window together with the same
+     * figures for the window just before it, so callers can show how the
+     * guild's spread and each player's standing changed.
+     *
+     * The previous window has the same length and ends the season before
+     * `earliest season` of the current one. It is null when it would reach
+     * below the minimum season or when it cannot be fetched.
+     */
+    async getRelativePerformanceSpread(
+        discordId: string,
+        season: number,
+        rarity?: Rarity,
+        seasonCount: number = 1,
+    ): Promise<{
+        current: Record<string, number>;
+        currentStats: SpreadStats;
+        previous: Record<string, number> | null;
+        previousStats: SpreadStats | null;
+    }> {
+        const current = await this.getWeightedRelativePerformance(
+            discordId,
+            season,
+            rarity,
+            seasonCount,
+        );
+        const currentStats = getSpreadStats(Object.values(current));
+
+        const previousSeason = season - seasonCount;
+        const previousEarliest = previousSeason - seasonCount + 1;
+        let previous: Record<string, number> | null = null;
+
+        if (previousEarliest >= MINIMUM_SEASON_THRESHOLD) {
+            try {
+                const result = await this.getWeightedRelativePerformance(
+                    discordId,
+                    previousSeason,
+                    rarity,
+                    seasonCount,
+                );
+                if (Object.keys(result).length > 0) previous = result;
+            } catch (error) {
+                logger.warn(
+                    error,
+                    `Could not load previous season ${previousSeason} for relative performance spread`,
+                );
+            }
+        }
+
+        return {
+            current,
+            currentStats,
+            previous,
+            previousStats: previous
+                ? getSpreadStats(Object.values(previous))
+                : null,
+        };
     }
 
     async getTokenByHours(discordId: string) {

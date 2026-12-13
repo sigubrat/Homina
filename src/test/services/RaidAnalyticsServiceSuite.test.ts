@@ -1,5 +1,5 @@
 import { RaidAnalyticsService } from "@/lib/services/RaidAnalyticsService";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { createMockClient } from "../mocks/mockTacticusClient";
 import { createMockDb } from "../mocks/mockDbController";
 import { NotRegisteredError } from "@/models/errors/UserError";
@@ -428,6 +428,75 @@ describe("RaidAnalyticsServiceSuite", () => {
                 expect(entry.totalTokens).toBeGreaterThanOrEqual(0);
                 expect(entry.bombCount).toBeGreaterThanOrEqual(0);
             }
+        });
+    });
+
+    describe("getRelativePerformanceSpread", () => {
+        const makeService = (
+            impl: (season: number) => Promise<Record<string, number>>,
+        ) => {
+            const service = new RaidAnalyticsService(
+                createMockClient(),
+                createMockDb(),
+            );
+            const spy = mock(
+                async (_id: string, season: number) => await impl(season),
+            );
+            service.getWeightedRelativePerformance = spy;
+            return { service, spy };
+        };
+
+        const current = { a: 250, b: 150, c: 100, d: 50, e: 30 };
+        const previous = { a: 300, b: 120, c: 90, d: 40, e: 20 };
+
+        test("returns stats for the current and previous window", async () => {
+            const { service, spy } = makeService(async (season) =>
+                season === 100 ? current : previous,
+            );
+            const result = await service.getRelativePerformanceSpread(
+                "user-1",
+                100,
+                undefined,
+                2,
+            );
+            expect(spy.mock.calls.map((c) => c[1])).toEqual([100, 98]);
+            expect(result.current).toEqual(current);
+            expect(result.previous).toEqual(previous);
+            expect(result.currentStats.ratio).toBeCloseTo(150 / 50);
+            expect(result.previousStats?.ratio).toBeCloseTo(120 / 40);
+        });
+
+        test("skips the previous window when it falls below the minimum season", async () => {
+            const { service, spy } = makeService(async () => current);
+            const result = await service.getRelativePerformanceSpread(
+                "user-1",
+                70,
+            );
+            expect(spy).toHaveBeenCalledTimes(1);
+            expect(result.previous).toBeNull();
+            expect(result.previousStats).toBeNull();
+        });
+
+        test("treats a failing previous window as missing", async () => {
+            const { service } = makeService(async (season) => {
+                if (season === 100) return current;
+                throw new Error("API down");
+            });
+            const result = await service.getRelativePerformanceSpread(
+                "user-1",
+                100,
+            );
+            expect(result.current).toEqual(current);
+            expect(result.previous).toBeNull();
+        });
+
+        test("propagates a failing current window", async () => {
+            const { service } = makeService(async () => {
+                throw new NotRegisteredError();
+            });
+            await expect(
+                service.getRelativePerformanceSpread("user-1", 100),
+            ).rejects.toBeInstanceOf(NotRegisteredError);
         });
     });
 });
